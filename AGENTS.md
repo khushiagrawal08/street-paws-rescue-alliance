@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## PawSOS application structure
+- Keep the public site, role dashboards, and rescue workflows as TanStack file routes backed by shared PawSOS UI and demo data modules; this keeps navigation complete while the first release remains frontend-only.

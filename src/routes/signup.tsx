@@ -1,0 +1,16 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { AuthPage } from "@/components/pawsos-auth";
+
+export const Route = createFileRoute("/signup")({
+  head: () => ({ meta: [
+    { title: "Join PawSOS | Street Animal Rescue Network" },
+    { name: "description", content: "Join the PawSOS network as a neighbor, volunteer, or rescue coordinator." },
+    { property: "og:title", content: "Join the PawSOS rescue network" },
+    { property: "og:description", content: "Show up for street animals with people who care." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
+  component: SignupPage,
+});
+
+function SignupPage() { return <AuthPage mode="signup" />; }
