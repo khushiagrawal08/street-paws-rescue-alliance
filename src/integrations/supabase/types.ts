@@ -129,6 +129,7 @@ export type Database = {
           id: string
           image_url: string | null
           latitude: number | null
+          location: string | null
           longitude: number | null
           priority: Database["public"]["Enums"]["rescue_priority"]
           reporter_id: string
@@ -144,6 +145,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           latitude?: number | null
+          location?: string | null
           longitude?: number | null
           priority?: Database["public"]["Enums"]["rescue_priority"]
           reporter_id: string
@@ -159,6 +161,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           latitude?: number | null
+          location?: string | null
           longitude?: number | null
           priority?: Database["public"]["Enums"]["rescue_priority"]
           reporter_id?: string
@@ -249,6 +252,10 @@ export type Database = {
       has_role: {
         Args: { _role: Database["public"]["Enums"]["pawsos_role"] }
         Returns: boolean
+      }
+      set_my_initial_role: {
+        Args: { _role: Database["public"]["Enums"]["pawsos_role"] }
+        Returns: void
       }
     }
     Enums: {
