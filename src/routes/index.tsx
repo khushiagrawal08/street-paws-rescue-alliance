@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowDownRight, ArrowRight, HeartHandshake, MapPin, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowRight, HeartHandshake, MapPin, PawPrint, RotateCw, ShieldCheck } from "lucide-react";
 
 import { PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
-import { impactStats, rescueCases } from "@/lib/pawsos-data";
+import { useAuth } from "@/hooks/use-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { impactStats } from "@/lib/pawsos-data";
 import rescueHero from "@/assets/pawsos-rescue-hero.jpg";
 
 export const Route = createFileRoute("/")({
@@ -19,6 +22,152 @@ export const Route = createFileRoute("/")({
   }),
   component: HomePage,
 });
+
+type RescueStatus = "open" | "assigned" | "in_progress" | "rescued" | "closed";
+
+type HomeRescue = {
+  id: string;
+  animal_type: string;
+  condition: string;
+  location: string | null;
+  image_url: string | null;
+  status: RescueStatus;
+  created_at: string;
+};
+
+const statusLabel: Record<RescueStatus, string> = {
+  open: "Looking for a volunteer",
+  assigned: "Rescuer assigned",
+  in_progress: "Rescue in progress",
+  rescued: "Animal rescued",
+  closed: "Case closed",
+};
+
+const statusDotColor: Record<RescueStatus, string> = {
+  open: "bg-paw-orange",
+  assigned: "bg-primary",
+  in_progress: "bg-primary",
+  rescued: "bg-primary",
+  closed: "bg-muted-foreground",
+};
+
+function shortId(id: string): string {
+  return `PS-${id.slice(0, 6).toUpperCase()}`;
+}
+
+function timeAgo(isoDate: string): string {
+  const diff = Date.now() - new Date(isoDate).getTime();
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days > 1 ? "s" : ""} ago`;
+}
+
+function RecentRescues() {
+  const { user, loading: authLoading } = useAuth();
+  const [reports, setReports] = useState<HomeRescue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    supabase
+      .from("rescue_requests")
+      .select("id, animal_type, condition, location, image_url, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(3)
+      .then(({ data, error: queryError }) => {
+        if (!active) return;
+        if (queryError) {
+          setError("Could not load recent rescues.");
+        } else {
+          setReports((data as HomeRescue[]) ?? []);
+        }
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, [authLoading, user]);
+
+  if (authLoading || loading) {
+    return (
+      <div className="grid gap-4 md:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="rounded-lg border border-paw-line bg-card p-5">
+            <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+            <div className="mt-4 h-5 w-20 animate-pulse rounded bg-muted" />
+            <div className="mt-2 h-4 w-full animate-pulse rounded bg-muted" />
+            <div className="mt-4 h-4 w-3/4 animate-pulse rounded bg-muted" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-center">
+        <p className="text-sm font-medium text-destructive">{error}</p>
+        <Button variant="outline" size="sm" className="mt-4 border-destructive/30" onClick={() => window.location.reload()}><RotateCw className="size-4" />Retry</Button>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="rounded-lg border border-paw-line bg-card p-8 text-center">
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-paw-cream text-primary"><PawPrint className="size-5" /></span>
+        <p className="mt-4 text-sm font-semibold">Recent rescues are visible to members</p>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">Sign in to see the latest rescue activity in your neighborhood. Rescue details are private to the people involved.</p>
+        <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
+          <Button asChild size="sm"><Link to="/login">Sign in</Link></Button>
+          <Button asChild size="sm" variant="outline" className="border-paw-line"><Link to="/signup">Join the network</Link></Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (reports.length === 0) {
+    return (
+      <div className="rounded-lg border border-paw-line bg-card p-8 text-center">
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-paw-cream text-primary"><PawPrint className="size-5" /></span>
+        <p className="mt-4 text-sm font-semibold">No rescues yet</p>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">When neighbors report animals in need, their rescue stories will appear here.</p>
+        <Button asChild size="sm" className="mt-5 bg-accent text-accent-foreground hover:bg-accent/90"><Link to="/report">Report an animal</Link></Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 md:grid-cols-3">
+      {reports.map((item) => (
+        <article key={item.id} className="rounded-lg border border-paw-line bg-card p-5">
+          {item.image_url ? (
+            <img src={item.image_url} alt={`Photo of a reported ${item.animal_type}`} className="h-32 w-full rounded-md object-cover" />
+          ) : (
+            <div className="grid h-32 w-full place-items-center rounded-md bg-paw-cream text-primary"><PawPrint className="size-7" /></div>
+          )}
+          <div className="mt-4 flex items-center justify-between gap-3">
+            <span className="text-xs font-bold text-muted-foreground">{shortId(item.id)} · {timeAgo(item.created_at)}</span>
+          </div>
+          <h3 className="mt-3 text-lg font-semibold">{item.animal_type}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{item.condition}</p>
+          <p className="mt-4 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MapPin className="size-3.5" />{item.location || "Location not specified"}</p>
+          <div className="mt-5 border-t border-paw-line pt-4"><span className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><span className={`size-2 rounded-full ${statusDotColor[item.status]}`} />{statusLabel[item.status]}</span></div>
+          <Link to="/tracking" search={{ id: item.id }} className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-primary">Follow this rescue <ArrowRight className="size-3.5" /></Link>
+        </article>
+      ))}
+    </div>
+  );
+}
 
 function HomePage() {
   return (
@@ -90,11 +239,8 @@ function HomePage() {
 
         <section className="border-y border-paw-line bg-paw-cream">
           <div className="mx-auto max-w-7xl px-5 py-16 md:px-8 md:py-20">
-            <div className="mb-8 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-normal text-primary">Around your neighborhood</p><h2 className="mt-2 text-3xl font-semibold">Calls for care</h2></div><Link to="/tracking" className="hidden items-center gap-2 text-sm font-bold text-primary sm:inline-flex">View rescue map <ArrowRight className="size-4" /></Link></div>
-            <div className="grid gap-4 md:grid-cols-3">
-              {rescueCases.map((item) => <article key={item.id} className="rounded-lg border border-paw-line bg-card p-5"><div className="flex items-center justify-between gap-3"><span className="text-xs font-bold text-muted-foreground">{item.id} · {item.time}</span><span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${item.urgency === "Urgent" ? "bg-paw-orange-soft text-accent-foreground" : "bg-paw-cream text-foreground"}`}>{item.urgency}</span></div><h3 className="mt-4 text-lg font-semibold">{item.animal}</h3><p className="mt-1 text-sm text-muted-foreground">{item.kind}</p><p className="mt-4 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MapPin className="size-3.5" />{item.location}</p><div className="mt-5 border-t border-paw-line pt-4"><span className="inline-flex items-center gap-2 text-xs font-semibold text-primary"><span className="size-2 rounded-full bg-paw-orange" />{item.status}</span></div></article>)}
-            </div>
-            <Link to="/tracking" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-primary sm:hidden">View rescue map <ArrowRight className="size-4" /></Link>
+            <div className="mb-8 flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-normal text-primary">Around your neighborhood</p><h2 className="mt-2 text-3xl font-semibold">Calls for care</h2></div></div>
+            <RecentRescues />
           </div>
         </section>
 
