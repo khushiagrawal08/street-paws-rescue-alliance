@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, Loader2, LocateFixed, MapPin, PawPrint, UploadCloud } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, LocateFixed, MapPin, PawPrint, UploadCloud, X } from "lucide-react";
 
 import { PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
@@ -29,10 +29,28 @@ const urgencyToPriority: Record<string, "urgent" | "high" | "normal"> = {
   "Safe but needs care": "normal",
 };
 
+const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
 type SubmittedReport = {
   reportId: string;
   location: string;
 };
+
+type PhotoState = {
+  file: File;
+  previewUrl: string;
+};
+
+function validatePhotoFile(file: File): string | null {
+  if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+    return "Please choose a JPEG, PNG, or WebP image.";
+  }
+  if (file.size > MAX_FILE_SIZE) {
+    return "That image is larger than 5 MB. Please choose a smaller photo.";
+  }
+  return null;
+}
 
 function ReportPage() {
   const { user } = useAuth();
@@ -40,10 +58,49 @@ function ReportPage() {
   const [location, setLocation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<PhotoState | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoRef = useRef<PhotoState | null>(null);
+
+  useEffect(() => {
+    photoRef.current = photo;
+  }, [photo]);
+
+  useEffect(() => {
+    return () => {
+      if (photoRef.current) URL.revokeObjectURL(photoRef.current.previewUrl);
+    };
+  }, []);
+
+  function handlePhotoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setPhotoError(null);
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const validationError = validatePhotoFile(file);
+    if (validationError) {
+      setPhotoError(validationError);
+      event.target.value = "";
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setPhoto((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl);
+      return { file, previewUrl };
+    });
+  }
+
+  function handleRemovePhoto() {
+    setPhoto((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    setPhotoError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
 
   function handleUseMyLocation() {
     setLocationError(null);
@@ -89,8 +146,7 @@ function ReportPage() {
     const description = String(formData.get("description") ?? "");
     const locationValue = String(formData.get("location") ?? "");
     const phone = String(formData.get("phone") ?? "");
-    const photoInput = event.currentTarget.elements.namedItem("photo") as HTMLInputElement | null;
-    const photoFile = photoInput?.files?.[0] ?? null;
+    const photoFile = photo?.file ?? null;
 
     let imageUrl: string | null = null;
 
@@ -154,7 +210,7 @@ function ReportPage() {
       <PublicHeader />
       <main className="mx-auto max-w-7xl px-5 py-8 md:px-8 md:py-12">
         <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back to home</Link>
-        {submitted ? <section className="mx-auto max-w-2xl py-14 text-center sm:py-20" aria-live="polite"><span className="mx-auto grid size-16 place-items-center rounded-full bg-paw-sage/55 text-primary"><CheckCircle2 className="size-8" /></span><p className="mt-6 text-xs font-bold uppercase tracking-normal text-primary">Report received</p><h1 className="mt-2 text-4xl font-semibold">Thank you for showing up.</h1><p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-muted-foreground">Your report has been sent to nearby PawSOS responders. You can follow updates as help arrives.</p><div className="mx-auto mt-7 max-w-sm rounded-lg border border-paw-line bg-card p-5 text-left"><p className="text-xs font-bold text-muted-foreground">REPORT ID</p><p className="mt-1 font-display text-2xl font-semibold">PS-{submitted.reportId}</p><p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" />{submitted.location}</p></div><div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row"><Button asChild><Link to="/dashboard">View on my dashboard</Link></Button><Button variant="outline" onClick={() => setSubmitted(null)}>Make another report</Button></div></section> : (
+        {submitted ? <section className="mx-auto max-w-2xl py-14 text-center sm:py-20" aria-live="polite"><span className="mx-auto grid size-16 place-items-center rounded-full bg-paw-sage/55 text-primary"><CheckCircle2 className="size-8" /></span><p className="mt-6 text-xs font-bold uppercase tracking-normal text-primary">Report received</p><h1 className="mt-2 text-4xl font-semibold">Thank you for showing up.</h1><p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-muted-foreground">Your report has been sent to nearby PawSOS responders. You can follow updates as help arrives.</p><div className="mx-auto mt-7 max-w-sm rounded-lg border border-paw-line bg-card p-5 text-left"><p className="text-xs font-bold text-muted-foreground">REPORT ID</p><p className="mt-1 font-display text-2xl font-semibold">PS-{submitted.reportId}</p><p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" />{submitted.location}</p></div><div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row"><Button asChild><Link to="/dashboard">View on my dashboard</Link></Button><Button variant="outline" onClick={() => { handleRemovePhoto(); setSubmitted(null); }}>Make another report</Button></div></section> : (
           <div className="mx-auto grid max-w-6xl gap-10 py-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-16 lg:py-12">
             <section className="lg:pt-6"><p className="text-xs font-bold uppercase tracking-normal text-primary">Help starts here</p><h1 className="mt-2 text-4xl font-semibold leading-tight sm:text-5xl">Tell us what you saw.</h1><p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">A few details help nearby responders understand what's needed and get there prepared.</p><div className="mt-8 flex items-start gap-3 rounded-lg bg-paw-cream p-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-primary"><PawPrint className="size-4" /></span><p className="text-sm leading-6 text-muted-foreground">If the animal is in immediate danger, stay nearby only if it's safe for you.</p></div><div className="mt-8 hidden rounded-lg border border-paw-line bg-card p-5 sm:block"><p className="text-xs font-bold uppercase tracking-normal text-primary">What happens next</p><ol className="mt-4 space-y-3 text-sm text-muted-foreground"><li className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-paw-sage/55 text-xs font-bold text-primary">1</span>Nearby rescuers see the report.</li><li className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-paw-sage/55 text-xs font-bold text-primary">2</span>A volunteer coordinates the next step.</li><li className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-paw-sage/55 text-xs font-bold text-primary">3</span>You can follow updates as help arrives.</li></ol></div></section>
             <form onSubmit={handleSubmit} className="space-y-5 rounded-lg border border-paw-line bg-card p-5 sm:p-7">
@@ -166,7 +222,24 @@ function ReportPage() {
               </div>
               {locationError && <p className="text-xs font-medium text-destructive">{locationError}</p>}
               <label className="block space-y-1.5 text-sm font-semibold">What's happening?<Textarea name="description" placeholder="Describe the animal's condition and anything responders should know." rows={4} required /></label>
-              <label className="block space-y-1.5 text-sm font-semibold">Add a photo <span className="font-normal text-muted-foreground">(optional)</span><span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />{selectedFileName || "Choose a photo"}<input type="file" name="photo" accept="image/*" className="sr-only" onChange={(e) => setSelectedFileName(e.target.files?.[0]?.name ?? null)} /></span></label>
+              <div className="space-y-2">
+                <span className="block text-sm font-semibold">Add a photo <span className="font-normal text-muted-foreground">(optional, up to 5 MB)</span></span>
+                {photo ? (
+                  <div className="relative overflow-hidden rounded-md border border-paw-line">
+                    <img src={photo.previewUrl} alt="Selected photo preview" className="h-48 w-full object-cover" />
+                    <div className="flex items-center justify-between gap-2 bg-card px-3 py-2">
+                      <p className="truncate text-xs font-medium text-muted-foreground">{photo.file.name} · {(photo.file.size / 1024 / 1024).toFixed(1)} MB</p>
+                      <div className="flex shrink-0 gap-2">
+                        <Button type="button" variant="outline" size="sm" className="h-7 border-paw-line px-2 text-xs" onClick={() => fileInputRef.current?.click()}>Replace</Button>
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs text-destructive hover:text-destructive" onClick={handleRemovePhoto}><X className="size-3.5" /> Remove</Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />Choose a JPEG, PNG, or WebP<input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={handlePhotoChange} /></span>
+                )}
+              </div>
+              {photoError && <p className="text-xs font-medium text-destructive">{photoError}</p>}
               <label className="block space-y-1.5 text-sm font-semibold">Your phone number<Input name="phone" type="tel" autoComplete="tel" placeholder="For responders to reach you" required /></label>
               {error && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">{error}</div>}
               <Button type="submit" size="lg" disabled={loading} className="h-12 w-full bg-accent text-accent-foreground hover:bg-accent/90">{loading ? "Sending report..." : <>Send rescue report <PawPrint /></>}</Button>
