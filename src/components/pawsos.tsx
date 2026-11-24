@@ -102,13 +102,23 @@ export function PublicFooter() {
 
 type DashboardSection = "overview" | "volunteer" | "admin" | "report" | "tracking";
 
-const dashboardLinks = [
+type PawsosRole = "reporter" | "volunteer" | "admin";
+
+type DashboardLink = {
+  id: DashboardSection;
+  label: string;
+  to: string;
+  icon: typeof House;
+  roles?: PawsosRole[];
+};
+
+const dashboardLinks: DashboardLink[] = [
   { id: "overview", label: "My dashboard", to: "/dashboard", icon: House },
-  { id: "volunteer", label: "Volunteer board", to: "/volunteer", icon: HeartHandshake },
-  { id: "admin", label: "Network admin", to: "/admin", icon: ShieldCheck },
+  { id: "volunteer", label: "Volunteer board", to: "/volunteer", icon: HeartHandshake, roles: ["volunteer", "admin"] },
+  { id: "admin", label: "Network admin", to: "/admin", icon: ShieldCheck, roles: ["admin"] },
   { id: "report", label: "Report an animal", to: "/report", icon: Plus },
   { id: "tracking", label: "Rescue tracking", to: "/tracking", icon: MapPin },
-] as const;
+];
 
 export function DashboardFrame({
   active,
@@ -123,10 +133,15 @@ export function DashboardFrame({
   subtitle: string;
   children: ReactNode;
 }) {
-  const { user, signOut } = useAuth();
+  const { user, role, signOut } = useAuth();
   const navigate = useNavigate();
   const displayName = getUserDisplayName(user);
   const initials = getInitials(displayName);
+
+  const visibleLinks = dashboardLinks.filter(
+    (item) => !item.roles || (role && item.roles.includes(role)),
+  );
+  const canVolunteer = role === "volunteer" || role === "admin";
 
   async function handleSignOut() {
     await signOut();
@@ -142,7 +157,7 @@ export function DashboardFrame({
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <Button variant="ghost" size="icon" aria-label="Notifications" className="relative"><Bell /><span className="absolute right-2 top-2 size-2 rounded-full bg-accent" /></Button>
-            <span className="hidden text-right sm:block"><span className="block text-sm font-semibold">{displayName}</span><span className="block text-xs text-muted-foreground">PawSOS member</span></span>
+            <span className="hidden text-right sm:block"><span className="block text-sm font-semibold">{displayName}</span><span className="block text-xs text-muted-foreground">{role === "admin" ? "Coordinator" : role === "volunteer" ? "Volunteer" : "PawSOS member"}</span></span>
             <span className="grid size-10 place-items-center rounded-full bg-paw-sage text-sm font-bold text-primary">{initials}</span>
             <Button variant="ghost" size="icon" aria-label="Log out" onClick={handleSignOut}><LogOut /></Button>
           </div>
@@ -152,7 +167,7 @@ export function DashboardFrame({
         <aside className="hidden min-h-[calc(100vh-72px)] border-r border-paw-line bg-card px-4 py-8 lg:block">
           <p className="px-3 pb-3 text-[11px] font-bold uppercase tracking-normal text-muted-foreground">Workspace</p>
           <nav aria-label="Dashboard navigation" className="space-y-1">
-            {dashboardLinks.map((item) => {
+            {visibleLinks.map((item) => {
               const Icon = item.icon;
               return (
                 <Link key={item.id} to={item.to} className={cn("flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors hover:bg-muted", active === item.id ? "bg-paw-sage/45 text-primary" : "text-muted-foreground")}>
@@ -161,17 +176,19 @@ export function DashboardFrame({
               );
             })}
           </nav>
+          {canVolunteer && (
           <div className="mt-10 rounded-md bg-paw-cream p-4">
             <span className="mb-3 grid size-9 place-items-center rounded-full bg-card text-primary"><Activity className="size-4" /></span>
             <p className="font-semibold">Every minute matters</p>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">Your neighborhood has 3 open calls for help.</p>
             <Link to="/volunteer" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-primary">See nearby calls <ArrowRight className="size-3" /></Link>
           </div>
+          )}
           <Link to="/" className="mt-8 flex items-center gap-3 px-3 text-sm font-semibold text-muted-foreground hover:text-foreground"><UserRound className="size-[17px]" />Back to PawSOS</Link>
         </aside>
         <main className="min-w-0 px-4 pb-12 pt-6 sm:px-6 lg:px-10 lg:pt-9">
           <nav aria-label="Quick navigation" className="mb-6 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-            {dashboardLinks.map((item) => <Link key={item.id} to={item.to} className={cn("shrink-0 rounded-full border border-paw-line px-3 py-2 text-xs font-semibold", active === item.id ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}>{item.label}</Link>)}
+            {visibleLinks.map((item) => <Link key={item.id} to={item.to} className={cn("shrink-0 rounded-full border border-paw-line px-3 py-2 text-xs font-semibold", active === item.id ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}>{item.label}</Link>)}
           </nav>
           <div className="mb-7 flex flex-col gap-4 border-b border-paw-line pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div><p className="text-xs font-bold uppercase tracking-normal text-primary">{eyebrow}</p><h1 className="mt-1.5 text-3xl font-semibold tracking-normal sm:text-4xl">{title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{subtitle}</p></div>
