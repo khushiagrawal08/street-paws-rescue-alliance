@@ -18,15 +18,17 @@ type AuthContextValue = AuthState & {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+const rolePrecedence: PawsosRole[] = ["admin", "volunteer", "reporter"];
+
 async function fetchRole(userId: string): Promise<PawsosRole | null> {
   const { data, error } = await supabase
     .from("user_roles")
     .select("role")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
 
-  if (error) return null;
-  return (data?.role as PawsosRole | null) ?? null;
+  if (error || !data || data.length === 0) return null;
+  const roles = data.map((row) => row.role as PawsosRole);
+  return rolePrecedence.find((r) => roles.includes(r)) ?? null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

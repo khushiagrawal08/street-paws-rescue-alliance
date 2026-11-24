@@ -1,5 +1,4 @@
 import type { Session } from "@supabase/supabase-js";
-import { createRootRouteWithContext } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -23,12 +22,15 @@ export async function getAuthContext(): Promise<AuthContext> {
   if (!session?.user) {
     return { session: null, role: null };
   }
-  const { data: roleRow } = await supabase
+  const { data: roleRows } = await supabase
     .from("user_roles")
     .select("role")
-    .eq("user_id", session.user.id)
-    .maybeSingle();
-  return { session, role: (roleRow?.role as PawsosRole | null) ?? null };
+    .eq("user_id", session.user.id);
+
+  const roles = (roleRows ?? []).map((r) => r.role as PawsosRole);
+  const rolePrecedence: PawsosRole[] = ["admin", "volunteer", "reporter"];
+  const role = rolePrecedence.find((r) => roles.includes(r)) ?? null;
+  return { session, role };
 }
 
 type GuardOpts = {
@@ -70,6 +72,3 @@ export function redirectIfAuthenticated() {
     throw new (await import("@tanstack/react-router")).redirect({ to });
   };
 }
-
-// Re-exported so route files can type their context if needed.
-export type { createRootRouteWithContext };

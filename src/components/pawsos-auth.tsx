@@ -89,11 +89,10 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
         return;
       }
 
-      const { data: roleRow, error: roleError } = await supabase
+      const { data: roleRows, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", userId)
-        .maybeSingle();
+        .eq("user_id", userId);
 
       if (roleError) {
         setError("Signed in, but we couldn't load your role. Please try again.");
@@ -101,7 +100,13 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
         return;
       }
 
-      const userRole = roleRow?.role as Role | null;
+      const userRoles = (roleRows ?? []).map((r) => r.role as string);
+      const userRole: Role | null =
+        userRoles.includes("admin") ? "admin"
+        : userRoles.includes("volunteer") ? "volunteer"
+        : userRoles.includes("reporter") ? "resident"
+        : null;
+
       const destination =
         userRole === "admin"
           ? "/admin"
