@@ -257,6 +257,14 @@ export type Database = {
         Args: { _role: Database["public"]["Enums"]["pawsos_role"] }
         Returns: void
       }
+      claim_rescue_request: {
+        Args: { _request_id: string }
+        Returns: boolean
+      }
+      update_rescue_status: {
+        Args: { _request_id: string; _new_status: Database["public"]["Enums"]["rescue_status"]; _notes?: string | null }
+        Returns: undefined
+      }
     }
     Enums: {
       pawsos_role: "reporter" | "volunteer" | "admin"
