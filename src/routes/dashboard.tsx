@@ -4,8 +4,10 @@ import { ArrowRight, Check, Clock3, Heart, MapPin, PawPrint, Plus } from "lucide
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
 import { rescueCases } from "@/lib/pawsos-data";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/dashboard")({
+  beforeLoad: requireAuth(),
   head: () => ({ meta: [
     { title: "My dashboard | PawSOS" },
     { name: "description", content: "Follow your PawSOS reports and see how your neighborhood is helping animals." },

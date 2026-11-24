@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Activity,
   ArrowRight,
   Bell,
   HeartHandshake,
   House,
+  LogOut,
   MapPin,
   PawPrint,
   Plus,
@@ -14,7 +15,25 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+
+type AuthUser = {
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+} | null;
+
+function getUserDisplayName(user: AuthUser): string {
+  const meta = user?.user_metadata as { full_name?: string } | undefined;
+  return meta?.full_name || user?.email || "PawSOS member";
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
+}
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
@@ -32,6 +51,8 @@ export function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 export function PublicHeader() {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   return (
     <header className="relative z-20 border-b border-paw-line bg-background/95">
       <div className="mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-5 px-5 md:px-8">
@@ -42,9 +63,18 @@ export function PublicHeader() {
           <Link to="/about" className="transition-colors hover:text-primary">Our work</Link>
         </nav>
         <div className="flex items-center gap-2 sm:gap-3">
-          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-            <Link to="/login">Log in</Link>
-          </Button>
+          {user ? (
+            <>
+              <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+                <Link to="/dashboard">My dashboard</Link>
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Log out" onClick={async () => { await signOut(); navigate({ to: "/" }); }}><LogOut className="size-4" /></Button>
+            </>
+          ) : (
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+              <Link to="/login">Log in</Link>
+            </Button>
+          )}
           <Button asChild size="sm" className="bg-accent text-accent-foreground shadow-none hover:bg-accent/90">
             <Link to="/report"><Plus className="size-4" /> Report an animal</Link>
           </Button>
@@ -93,6 +123,16 @@ export function DashboardFrame({
   subtitle: string;
   children: ReactNode;
 }) {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const displayName = getUserDisplayName(user);
+  const initials = getInitials(displayName);
+
+  async function handleSignOut() {
+    await signOut();
+    navigate({ to: "/login" });
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-20 border-b border-paw-line bg-card/95 backdrop-blur-sm">
@@ -102,8 +142,9 @@ export function DashboardFrame({
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
             <Button variant="ghost" size="icon" aria-label="Notifications" className="relative"><Bell /><span className="absolute right-2 top-2 size-2 rounded-full bg-accent" /></Button>
-            <span className="hidden text-right sm:block"><span className="block text-sm font-semibold">Aarav Mehta</span><span className="block text-xs text-muted-foreground">PawSOS member</span></span>
-            <span className="grid size-10 place-items-center rounded-full bg-paw-sage text-sm font-bold text-primary">AM</span>
+            <span className="hidden text-right sm:block"><span className="block text-sm font-semibold">{displayName}</span><span className="block text-xs text-muted-foreground">PawSOS member</span></span>
+            <span className="grid size-10 place-items-center rounded-full bg-paw-sage text-sm font-bold text-primary">{initials}</span>
+            <Button variant="ghost" size="icon" aria-label="Log out" onClick={handleSignOut}><LogOut /></Button>
           </div>
         </div>
       </header>

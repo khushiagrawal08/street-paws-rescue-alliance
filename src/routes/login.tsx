@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AuthPage } from "@/components/pawsos-auth";
+import { redirectIfAuthenticated } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/login")({
+  beforeLoad: redirectIfAuthenticated(),
   head: () => ({ meta: [
     { title: "Log in | PawSOS" },
     { name: "description", content: "Log in to follow reports and coordinate street animal care with PawSOS." },

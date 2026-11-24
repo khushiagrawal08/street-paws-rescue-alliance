@@ -5,8 +5,10 @@ import { ArrowRight, Check, Clock3, HeartHandshake, MapPin, Navigation, PawPrint
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
 import { rescueCases } from "@/lib/pawsos-data";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/volunteer")({
+  beforeLoad: requireAuth({ roles: ["volunteer", "admin"] }),
   head: () => ({ meta: [
     { title: "Volunteer board | PawSOS" },
     { name: "description", content: "Find nearby animal rescue calls and coordinate with local PawSOS volunteers." },

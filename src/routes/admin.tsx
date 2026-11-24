@@ -5,8 +5,10 @@ import { ArrowUpRight, Check, ClipboardList, HeartHandshake, MapPin, PawPrint, S
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
 import { rescueCases } from "@/lib/pawsos-data";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/admin")({
+  beforeLoad: requireAuth({ roles: ["admin"] }),
   head: () => ({ meta: [
     { title: "Network overview | PawSOS" },
     { name: "description", content: "Review open PawSOS reports, volunteer coverage, and rescue network activity." },

@@ -5,21 +5,112 @@ import { ArrowLeft, Eye, EyeOff, HeartHandshake, PawPrint, ShieldCheck, UserRoun
 import { Brand, PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { supabase } from "@/integrations/supabase/client";
 import rescueHero from "@/assets/pawsos-rescue-hero.jpg";
 
 type Role = "resident" | "volunteer" | "admin";
 
+const roleToDashboard: Record<Role, string> = {
+  resident: "/dashboard",
+  volunteer: "/volunteer",
+  admin: "/admin",
+};
+
 export function AuthPage({ mode }: { mode: "login" | "signup" }) {
   const [role, setRole] = useState<Role>("resident");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const isSignup = mode === "signup";
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (role === "volunteer") navigate({ to: "/volunteer" });
-    else if (role === "admin") navigate({ to: "/admin" });
-    else navigate({ to: "/dashboard" });
+    setError(null);
+    setLoading(true);
+
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "");
+    const password = String(formData.get("password") ?? "");
+
+    if (isSignup) {
+      const fullName = String(formData.get("name") ?? "");
+      const { data, error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName } },
+      });
+
+      if (signUpError) {
+        setError(signUpError.message);
+        setLoading(false);
+        return;
+      }
+
+      const userId = data.user?.id;
+      if (userId && role !== "resident") {
+        const { error: roleError } = await supabase.rpc("set_my_initial_role", {
+          _role: role,
+        });
+        if (roleError) {
+          setError(
+            "Your account was created, but we couldn't assign your role. Please try logging in.",
+          );
+          setLoading(false);
+          return;
+        }
+      }
+
+      if (userId && role === "resident") {
+        await supabase.rpc("set_my_initial_role", { _role: "reporter" });
+      }
+
+      if (data.session) {
+        navigate({ to: roleToDashboard[role] });
+      } else {
+        navigate({ to: "/login" });
+      }
+    } else {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (signInError) {
+        setError(signInError.message);
+        setLoading(false);
+        return;
+      }
+
+      const userId = data.user?.id;
+      if (!userId) {
+        setError("Something went wrong. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      const { data: roleRow, error: roleError } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (roleError) {
+        setError("Signed in, but we couldn't load your role. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      const userRole = roleRow?.role as Role | null;
+      const destination =
+        userRole === "admin"
+          ? "/admin"
+          : userRole === "volunteer"
+            ? "/volunteer"
+            : "/dashboard";
+
+      navigate({ to: destination });
+    }
   }
 
   return (
@@ -36,13 +127,17 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
               { value: "admin", title: "Coordinator", icon: ShieldCheck },
             ] as const).map((item) => <Button key={item.value} type="button" variant={role === item.value ? "secondary" : "ghost"} onClick={() => setRole(item.value)} className={`h-auto flex-col gap-1.5 rounded-md px-2 py-3 text-xs ${role === item.value ? "bg-card text-primary shadow-sm hover:bg-card" : "text-muted-foreground"}`}><item.icon className="size-4" />{item.title}</Button>)}
           </div>
+          {error && (
+            <div role="alert" className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+              {error}
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             {isSignup && <label className="block space-y-1.5 text-sm font-semibold">Full name<Input name="name" autoComplete="name" placeholder="Your name" required /></label>}
             <label className="block space-y-1.5 text-sm font-semibold">Email address<Input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label>
             <label className="block space-y-1.5 text-sm font-semibold">Password<span className="relative block"><Input name="password" type={showPassword ? "text" : "password"} autoComplete={isSignup ? "new-password" : "current-password"} placeholder={isSignup ? "Create a password" : "Enter your password"} minLength={6} required className="pr-12" /><Button type="button" variant="ghost" size="icon" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)} className="absolute right-1 top-0.5 text-muted-foreground">{showPassword ? <EyeOff /> : <Eye />}</Button></span></label>
-            <Button type="submit" size="lg" className="mt-2 h-12 w-full bg-primary text-primary-foreground">{isSignup ? "Create my account" : "Sign in"}</Button>
+            <Button type="submit" size="lg" disabled={loading} className="mt-2 h-12 w-full bg-primary text-primary-foreground">{loading ? "Please wait..." : isSignup ? "Create my account" : "Sign in"}</Button>
           </form>
-          <p className="mt-5 rounded-md bg-paw-cream px-3 py-2.5 text-xs leading-5 text-muted-foreground">Preview access only. This form doesn’t save account details or verify passwords.</p>
           <p className="mt-6 text-center text-sm text-muted-foreground">{isSignup ? "Already part of PawSOS?" : "New to PawSOS?"} <Link to={isSignup ? "/login" : "/signup"} className="font-bold text-primary underline-offset-4 hover:underline">{isSignup ? "Log in" : "Create an account"}</Link></p>
         </section>
         <aside className="relative hidden min-h-[570px] overflow-hidden rounded-xl bg-primary lg:block">

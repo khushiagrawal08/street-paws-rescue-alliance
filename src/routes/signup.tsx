@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AuthPage } from "@/components/pawsos-auth";
+import { redirectIfAuthenticated } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/signup")({
+  beforeLoad: redirectIfAuthenticated(),
   head: () => ({ meta: [
     { title: "Join PawSOS | Street Animal Rescue Network" },
     { name: "description", content: "Join the PawSOS network as a neighbor, volunteer, or rescue coordinator." },

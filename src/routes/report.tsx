@@ -6,8 +6,10 @@ import { PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { requireAuth } from "@/lib/auth-guard";
 
 export const Route = createFileRoute("/report")({
+  beforeLoad: requireAuth(),
   head: () => ({ meta: [
     { title: "Report an animal in need | PawSOS" },
     { name: "description", content: "Share an animal’s location and condition to alert nearby PawSOS responders." },
