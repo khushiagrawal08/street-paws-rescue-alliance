@@ -265,6 +265,10 @@ export type Database = {
         Args: { _request_id: string; _new_status: Database["public"]["Enums"]["rescue_status"]; _notes?: string | null }
         Returns: undefined
       }
+      assign_volunteer_to_request: {
+        Args: { _request_id: string; _volunteer_profile_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       pawsos_role: "reporter" | "volunteer" | "admin"
