@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, MapPin, PawPrint, UploadCloud } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, LocateFixed, MapPin, PawPrint, UploadCloud } from "lucide-react";
 
 import { PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,36 @@ function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  function handleUseMyLocation() {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError("Location is not available on this device.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setCoords({ lat: latitude, lng: longitude });
+        setLocating(false);
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationError("Location permission was denied. You can enter the location manually below.");
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          setLocationError("Your location could not be determined. Please enter the location manually.");
+        } else {
+          setLocationError("Could not get your location. Please try again or enter it manually.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,6 +120,8 @@ function ReportPage() {
           description,
           location: locationValue,
           image_url: imageUrl,
+          latitude: coords?.lat ?? null,
+          longitude: coords?.lng ?? null,
           priority: urgencyToPriority[urgency] ?? "normal",
           status: "open",
         })
@@ -128,7 +160,11 @@ function ReportPage() {
             <form onSubmit={handleSubmit} className="space-y-5 rounded-lg border border-paw-line bg-card p-5 sm:p-7">
               <div className="grid gap-5 sm:grid-cols-2"><label className="space-y-1.5 text-sm font-semibold">Animal type<select name="animalType" required defaultValue="" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"><option value="" disabled>Choose type</option><option>Dog</option><option>Cat</option><option>Bird</option><option>Other / unsure</option></select></label><label className="space-y-1.5 text-sm font-semibold">How urgent is it?<select name="urgency" required defaultValue="" className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm font-normal focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"><option value="" disabled>Choose urgency</option><option>Immediate danger</option><option>Needs help soon</option><option>Safe but needs care</option></select></label></div>
               <label className="block space-y-1.5 text-sm font-semibold">Where is the animal?<span className="relative block"><Input value={location} onChange={(event) => setLocation(event.target.value)} name="location" placeholder="Street, landmark, or neighborhood" required className="pr-12" /><MapPin className="absolute right-3 top-2.5 size-4 text-muted-foreground" /></span></label>
-              <Button type="button" variant="outline" size="sm" className="border-paw-line" onClick={() => setLocation("12th Main, Indiranagar, Bengaluru")}><MapPin />Use my current area</Button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <Button type="button" variant="outline" size="sm" className="border-paw-line" onClick={handleUseMyLocation} disabled={locating}><span className="flex items-center gap-1.5">{locating ? <><Loader2 className="size-4 animate-spin" />Locating...</> : <><LocateFixed className="size-4" />Use my GPS location</>}</span></Button>
+                {coords && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary"><MapPin className="size-3.5" />{coords.lat.toFixed(4)}°, {coords.lng.toFixed(4)}°</span>}
+              </div>
+              {locationError && <p className="text-xs font-medium text-destructive">{locationError}</p>}
               <label className="block space-y-1.5 text-sm font-semibold">What's happening?<Textarea name="description" placeholder="Describe the animal's condition and anything responders should know." rows={4} required /></label>
               <label className="block space-y-1.5 text-sm font-semibold">Add a photo <span className="font-normal text-muted-foreground">(optional)</span><span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />{selectedFileName || "Choose a photo"}<input type="file" name="photo" accept="image/*" className="sr-only" onChange={(e) => setSelectedFileName(e.target.files?.[0]?.name ?? null)} /></span></label>
               <label className="block space-y-1.5 text-sm font-semibold">Your phone number<Input name="phone" type="tel" autoComplete="tel" placeholder="For responders to reach you" required /></label>

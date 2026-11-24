@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Clock3, HeartHandshake, MapPin, Navigation, PawPrint, RotateCw, Users } from "lucide-react";
 
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
+import { RescueMap, type MapMarker } from "@/components/rescue-map";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,6 +32,8 @@ type RescueRequest = {
   status: "open" | "assigned" | "in_progress" | "rescued" | "closed";
   priority: "low" | "normal" | "high" | "urgent";
   created_at: string;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 const priorityToUrgency: Record<RescueRequest["priority"], "Urgent" | "Needs help" | "Safe"> = {
@@ -95,7 +98,7 @@ function VolunteerDashboard() {
     // Open calls: visible via the volunteer SELECT policy (status = 'open').
     const { data: openData, error: openError } = await supabase
       .from("rescue_requests")
-      .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, assigned_volunteer_id")
+      .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, assigned_volunteer_id, latitude, longitude")
       .eq("status", "open")
       .order("created_at", { ascending: true });
 
@@ -110,7 +113,7 @@ function VolunteerDashboard() {
     // volunteers open requests or ones assigned to them.
     const { data: mineData, error: mineError } = await supabase
       .from("rescue_requests")
-      .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, assigned_volunteer_id, volunteers!rescue_requests_assigned_volunteer_id_fkey(profile_id)")
+      .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, assigned_volunteer_id, latitude, longitude, volunteers!rescue_requests_assigned_volunteer_id_fkey(profile_id)")
       .neq("status", "open")
       .order("created_at", { ascending: false });
 
@@ -210,6 +213,11 @@ function VolunteerDashboard() {
       <div className="mt-8 grid gap-8 xl:grid-cols-[1.3fr_0.7fr]">
         <section>
           <SectionHeading title="Calls near you" action={<span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MapPin className="size-3.5" />Open rescue calls</span>} />
+          {mapMarkers.length > 0 && (
+            <div className="mb-5 h-[280px] overflow-hidden rounded-lg border border-paw-line sm:h-[340px]">
+              <RescueMap markers={mapMarkers} />
+            </div>
+          )}
           {loading ? (
             <div className="rounded-lg border border-paw-line bg-card p-6 text-sm text-muted-foreground">Loading rescue calls...</div>
           ) : error ? (
@@ -228,7 +236,12 @@ function VolunteerDashboard() {
                       <div className="grid size-12 shrink-0 place-items-center rounded-md bg-paw-orange-soft text-accent-foreground"><PawPrint className="size-5" /></div>
                     )}
                     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-semibold">{item.animal_type}</h3><UrgencyTag urgency={priorityToUrgency[item.priority]} /></div><p className="mt-1 text-sm text-muted-foreground">{item.condition}</p><p className="mt-2 text-sm leading-6 text-muted-foreground">{item.description}</p><p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><MapPin className="size-3.5" />{item.location || "No location"}<span className="px-1">·</span><Clock3 className="size-3.5" />{timeAgo(item.created_at)}</p><p className="mt-3 text-xs font-semibold text-primary">{statusLabel[item.status]}</p></div>
-                    <Button size="sm" disabled={claiming === item.id} onClick={() => handleClaim(item.id)} className="shrink-0">{claiming === item.id ? "Accepting..." : <><HeartHandshake /> Join rescue</>}</Button>
+                    <div className="flex shrink-0 flex-col gap-2">
+                      <Button size="sm" disabled={claiming === item.id} onClick={() => handleClaim(item.id)}>{claiming === item.id ? "Accepting..." : <><HeartHandshake /> Join rescue</>}</Button>
+                      {item.latitude != null && item.longitude != null && (
+                        <Button size="sm" variant="outline" className="border-paw-line" onClick={() => openDirections(item.latitude!, item.longitude!)}><Navigation className="size-4" /> Directions</Button>
+                      )}
+                    </div>
                   </div>
                 </article>
               ))}

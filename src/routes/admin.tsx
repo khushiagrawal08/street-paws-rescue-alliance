@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowUpRight, Check, ClipboardList, HeartHandshake, MapPin, PawPrint, RotateCw, Search, ShieldCheck, Users } from "lucide-react";
 
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
+import { RescueMap, type MapMarker } from "@/components/rescue-map";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,6 +39,8 @@ type RescueRequest = {
   created_at: string;
   reporter_id: string;
   assigned_volunteer_id: string | null;
+  latitude: number | null;
+  longitude: number | null;
   reporter_profile: { full_name: string; email: string | null } | null;
   assigned_volunteer_profile: { profile_id: string; profiles: { full_name: string } | null } | null;
 };
@@ -133,7 +136,7 @@ function AdminDashboard() {
     const [reportsResult, volunteersResult, ngosResult] = await Promise.all([
       supabase
         .from("rescue_requests")
-        .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, reporter_id, assigned_volunteer_id, profiles!rescue_requests_reporter_id_fkey(full_name, email), volunteers!rescue_requests_assigned_volunteer_id_fkey(profile_id, profiles!volunteers_profile_id_fkey(full_name))")
+        .select("id, animal_type, condition, description, location, image_url, status, priority, created_at, reporter_id, assigned_volunteer_id, latitude, longitude, profiles!rescue_requests_reporter_id_fkey(full_name, email), volunteers!rescue_requests_assigned_volunteer_id_fkey(profile_id, profiles!volunteers_profile_id_fkey(full_name))")
         .order("created_at", { ascending: false }),
       supabase
         .from("volunteers")
@@ -181,6 +184,20 @@ function AdminDashboard() {
       return true;
     });
   }, [reports, statusFilter, animalFilter, searchQuery]);
+
+  const mapMarkers: MapMarker[] = useMemo(() => {
+    return filteredReports
+      .filter((r) => r.latitude != null && r.longitude != null)
+      .map((r) => ({
+        id: r.id,
+        lat: r.latitude!,
+        lng: r.longitude!,
+        title: r.animal_type,
+        subtitle: r.location ?? undefined,
+        status: r.status,
+        image_url: r.image_url,
+      }));
+  }, [filteredReports]);
 
   async function handleAssign(requestId: string, volunteerProfileId: string) {
     if (!volunteerProfileId) return;
@@ -233,6 +250,11 @@ function AdminDashboard() {
       </div>
       <div className="mt-8 grid gap-7 xl:grid-cols-[1.35fr_0.65fr]">
         <section>
+          {mapMarkers.length > 0 && (
+            <div className="mb-5 h-[280px] overflow-hidden rounded-lg border border-paw-line sm:h-[360px]">
+              <RescueMap markers={mapMarkers} />
+            </div>
+          )}
           <SectionHeading title="Recent animal reports" action={
             <div className="flex items-center gap-2">
               <div className="relative">
