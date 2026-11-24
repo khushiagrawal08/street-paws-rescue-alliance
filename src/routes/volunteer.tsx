@@ -187,18 +187,35 @@ function VolunteerDashboard() {
     setError(null);
     setSuccess(null);
     const newValue = !availability;
-    const { data: upsertData, error: toggleError } = await supabase
-      .from("volunteers")
-      .upsert({ profile_id: user!.id, availability: newValue }, { onConflict: "profile_id" })
-      .select("availability")
-      .maybeSingle();
-    setToggling(false);
-    if (toggleError || !upsertData) {
-      setError("Could not update your availability. Please try again.");
-      return;
+
+    if (availability === null) {
+      const { data: insertData, error: insertError } = await supabase
+        .from("volunteers")
+        .insert({ profile_id: user!.id, availability: newValue })
+        .select("availability")
+        .maybeSingle();
+      setToggling(false);
+      if (insertError || !insertData) {
+        setError("Could not update your availability. Please try again.");
+        return;
+      }
+      setAvailability(insertData.availability);
+    } else {
+      const { data: updateData, error: updateError } = await supabase
+        .from("volunteers")
+        .update({ availability: newValue })
+        .eq("profile_id", user!.id)
+        .select("availability")
+        .maybeSingle();
+      setToggling(false);
+      if (updateError || !updateData) {
+        setError("Could not update your availability. Please try again.");
+        return;
+      }
+      setAvailability(updateData.availability);
     }
-    setAvailability(upsertData.availability);
-    setSuccess(upsertData.availability ? "You are now marked as available." : "You are now marked as unavailable.");
+
+    setSuccess(newValue ? "You are now marked as available." : "You are now marked as unavailable.");
   }
 
   return (
