@@ -29,8 +29,16 @@ const urgencyToPriority: Record<string, "urgent" | "high" | "normal"> = {
   "Safe but needs care": "normal",
 };
 
-const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const ALLOWED_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const ACCEPTED_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+const MIME_TO_EXTENSION: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 type SubmittedReport = {
   reportId: string;
@@ -43,7 +51,10 @@ type PhotoState = {
 };
 
 function validatePhotoFile(file: File): string | null {
-  if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const mimeOk = ALLOWED_MIME_TYPES.includes(file.type);
+  const extOk = ACCEPTED_EXTENSIONS.includes(ext);
+  if (!mimeOk && !extOk) {
     return "Please choose a JPEG, PNG, or WebP image.";
   }
   if (file.size > MAX_FILE_SIZE) {
@@ -113,6 +124,10 @@ function ReportPage() {
       (position) => {
         const { latitude, longitude } = position.coords;
         setCoords({ lat: latitude, lng: longitude });
+        if (!location) {
+          setLocation(`${latitude.toFixed(5)}, ${longitude.toFixed(5)}`);
+        }
+        setLocationError(null);
         setLocating(false);
       },
       (err) => {
@@ -152,13 +167,27 @@ function ReportPage() {
 
     try {
       if (photoFile) {
-        const fileExt = photoFile.name.split(".").pop() || "jpg";
+        const detectedExt = photoFile.name.split(".").pop()?.toLowerCase() ?? "";
+        const fileExt = ACCEPTED_EXTENSIONS.includes(detectedExt)
+          ? detectedExt
+          : MIME_TO_EXTENSION[photoFile.type] ?? "jpg";
         const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+        const contentType = photoFile.type === "image/jpg" ? "image/jpeg" : (photoFile.type || "image/jpeg");
         const { error: uploadError } = await supabase.storage
           .from("report-photos")
-          .upload(fileName, photoFile, { cacheControl: "3600", upsert: false });
+          .upload(fileName, photoFile, {
+            cacheControl: "3600",
+            contentType,
+            upsert: false,
+          });
 
-        if (uploadError) throw new Error(`Photo upload failed: ${uploadError.message}`);
+        if (uploadError) {
+            throw new Error(
+              uploadError.message.includes("mime") || uploadError.message.includes("size")
+                ? "That photo could not be uploaded. Please use a JPEG, PNG, or WebP image under 5 MB."
+                : "Photo upload failed. Please try again.",
+            );
+        }
 
         const { data: publicUrlData } = supabase.storage
           .from("report-photos")
@@ -184,14 +213,14 @@ function ReportPage() {
         .select("id, location")
         .single();
 
-      if (insertError) throw new Error(`Report submission failed: ${insertError.message}`);
+      if (insertError) throw new Error("Could not submit your report. Please try again.");
 
       const { error: phoneError } = await supabase
         .from("profiles")
         .update({ phone })
         .eq("id", user.id);
 
-      if (phoneError) throw new Error(`Could not save your phone number: ${phoneError.message}`);
+      if (phoneError) throw new Error("Could not save your phone number. Please try again.");
 
       setSubmitted({
         reportId: insertData.id.slice(0, 8).toUpperCase(),
@@ -199,7 +228,11 @@ function ReportPage() {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Something went wrong. Please try again.";
-      setError(message);
+      if (message.includes("Failed to fetch") || message.includes("network")) {
+        setError("Connection problem. Please check your internet and try again.");
+      } else {
+        setError(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -218,8 +251,9 @@ function ReportPage() {
               <label className="block space-y-1.5 text-sm font-semibold">Where is the animal?<span className="relative block"><Input value={location} onChange={(event) => setLocation(event.target.value)} name="location" placeholder="Street, landmark, or neighborhood" required className="pr-12" /><MapPin className="absolute right-3 top-2.5 size-4 text-muted-foreground" /></span></label>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <Button type="button" variant="outline" size="sm" className="border-paw-line" onClick={handleUseMyLocation} disabled={locating}><span className="flex items-center gap-1.5">{locating ? <><Loader2 className="size-4 animate-spin" />Locating...</> : <><LocateFixed className="size-4" />Use my GPS location</>}</span></Button>
-                {coords && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary"><MapPin className="size-3.5" />{coords.lat.toFixed(4)}°, {coords.lng.toFixed(4)}°</span>}
+                {coords && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary"><CheckCircle2 className="size-3.5 text-primary" />GPS detected: {coords.lat.toFixed(4)}°, {coords.lng.toFixed(4)}°</span>}
               </div>
+              {coords && !locationError && <p className="text-xs font-medium text-muted-foreground">Coordinates saved with your report. You can also add a street name above to help responders.</p>}
               {locationError && <p className="text-xs font-medium text-destructive">{locationError}</p>}
               <label className="block space-y-1.5 text-sm font-semibold">What's happening?<Textarea name="description" placeholder="Describe the animal's condition and anything responders should know." rows={4} required /></label>
               <div className="space-y-2">
@@ -236,7 +270,7 @@ function ReportPage() {
                     </div>
                   </div>
                 ) : (
-                  <span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />Choose a JPEG, PNG, or WebP<input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={handlePhotoChange} /></span>
+                  <span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />Choose a JPEG, PNG, or WebP<input ref={fileInputRef} type="file" accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp" className="sr-only" onChange={handlePhotoChange} /></span>
                 )}
               </div>
               {photoError && <p className="text-xs font-medium text-destructive">{photoError}</p>}
