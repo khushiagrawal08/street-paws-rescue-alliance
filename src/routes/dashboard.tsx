@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Clock3, Heart, MapPin, PawPrint, Plus } from "lucide-react";
+import { ArrowRight, Check, Clock3, Heart, MapPin, PawPrint, Plus, RotateCw } from "lucide-react";
 
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
@@ -67,28 +67,28 @@ function UserDashboard() {
   const { user } = useAuth();
   const [reports, setReports] = useState<RescueRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadReports = useCallback(async () => {
     if (!user) return;
-    let active = true;
-
-    supabase
+    setLoading(true);
+    setLoadError(null);
+    const { data, error } = await supabase
       .from("rescue_requests")
       .select("id, animal_type, condition, description, location, image_url, status, priority, created_at")
       .eq("reporter_id", user.id)
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) {
-          setLoading(false);
-          return;
-        }
-        setReports((data as RescueRequest[]) ?? []);
-        setLoading(false);
-      });
-
-    return () => { active = false; };
+      .order("created_at", { ascending: false });
+    setLoading(false);
+    if (error) {
+      setLoadError("Could not load your reports. Please try again.");
+      return;
+    }
+    setReports((data as RescueRequest[]) ?? []);
   }, [user]);
+
+  useEffect(() => {
+    loadReports();
+  }, [loadReports]);
 
   const activeReport = reports.find((r) => r.status === "open" || r.status === "assigned" || r.status === "in_progress") ?? null;
   const recentReports = reports.filter((r) => r !== activeReport);
@@ -109,7 +109,12 @@ function UserDashboard() {
       <div className="mt-8 grid gap-7 xl:grid-cols-[1.35fr_0.8fr]">
         <section>
           <SectionHeading title="Your active report" action={<Link to="/tracking" className="inline-flex items-center gap-1 text-sm font-bold text-primary">All updates <ArrowRight className="size-4" /></Link>} />
-          {loading ? (
+          {loadError ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-center">
+              <p className="text-sm font-medium text-destructive">{loadError}</p>
+              <Button variant="outline" size="sm" className="mt-4 border-destructive/30" onClick={loadReports}><RotateCw className="size-4" />Retry</Button>
+            </div>
+          ) : loading ? (
             <div className="rounded-lg border border-paw-line bg-card p-6 text-sm text-muted-foreground">Loading your reports...</div>
           ) : activeReport ? (
             <article className="overflow-hidden rounded-lg border border-paw-line bg-card">

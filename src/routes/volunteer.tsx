@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Clock3, HeartHandshake, MapPin, Navigation, PawPrint, Users } from "lucide-react";
+import { ArrowRight, Check, Clock3, HeartHandshake, MapPin, Navigation, PawPrint, RotateCw, Users } from "lucide-react";
 
 import { DashboardFrame, MetricTile, SectionHeading, UrgencyTag } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
@@ -184,17 +184,18 @@ function VolunteerDashboard() {
     setError(null);
     setSuccess(null);
     const newValue = !availability;
-    const { error: toggleError } = await supabase
+    const { data: upsertData, error: toggleError } = await supabase
       .from("volunteers")
-      .update({ availability: newValue })
-      .eq("profile_id", user!.id);
+      .upsert({ profile_id: user!.id, availability: newValue }, { onConflict: "profile_id" })
+      .select("availability")
+      .maybeSingle();
     setToggling(false);
-    if (toggleError) {
+    if (toggleError || !upsertData) {
       setError("Could not update your availability. Please try again.");
       return;
     }
-    setAvailability(newValue);
-    setSuccess(newValue ? "You are now marked as available." : "You are now marked as unavailable.");
+    setAvailability(upsertData.availability);
+    setSuccess(upsertData.availability ? "You are now marked as available." : "You are now marked as unavailable.");
   }
 
   return (
@@ -211,6 +212,11 @@ function VolunteerDashboard() {
           <SectionHeading title="Calls near you" action={<span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><MapPin className="size-3.5" />Open rescue calls</span>} />
           {loading ? (
             <div className="rounded-lg border border-paw-line bg-card p-6 text-sm text-muted-foreground">Loading rescue calls...</div>
+          ) : error ? (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-center">
+              <p className="text-sm font-medium text-destructive">{error}</p>
+              <Button variant="outline" size="sm" className="mt-4 border-destructive/30" onClick={() => { setError(null); load(); }}><RotateCw className="size-4" />Retry</Button>
+            </div>
           ) : openRequests.length > 0 ? (
             <div className="space-y-3">
               {openRequests.map((item) => (
@@ -261,7 +267,7 @@ function VolunteerDashboard() {
           )}
         </section>
         <aside className="space-y-5">
-          <section className="rounded-lg border border-paw-line bg-card p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-normal text-primary">Volunteer status</p><h2 className="mt-1 text-xl font-semibold">{availability === null ? "Set your status" : availability ? "You're available" : "You're paused"}</h2></div><span className={`size-3 rounded-full ring-4 ${availability ? "bg-primary ring-paw-sage/55" : "bg-muted-foreground ring-muted"}`} /></div><p className="mt-3 text-sm leading-6 text-muted-foreground">Your profile is visible to coordinators looking for nearby support.</p><Button variant="outline" className="mt-5 w-full border-paw-line" disabled={toggling || availability === null} onClick={handleToggleAvailability}>{toggling ? "Updating..." : availability ? "Pause availability" : "Resume availability"}</Button></section>
+          <section className="rounded-lg border border-paw-line bg-card p-5 sm:p-6"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-normal text-primary">Volunteer status</p><h2 className="mt-1 text-xl font-semibold">{availability === null ? "Set your status" : availability ? "You're available" : "You're paused"}</h2></div><span className={`size-3 rounded-full ring-4 ${availability ? "bg-primary ring-paw-sage/55" : "bg-muted-foreground ring-muted"}`} /></div><p className="mt-3 text-sm leading-6 text-muted-foreground">Your profile is visible to coordinators looking for nearby support.</p><Button variant="outline" className="mt-5 w-full border-paw-line" disabled={toggling} onClick={handleToggleAvailability}>{toggling ? "Updating..." : availability === null ? "Become available" : availability ? "Pause availability" : "Resume availability"}</Button></section>
           <section className="rounded-lg bg-paw-cream p-5 sm:p-6"><div className="flex size-10 items-center justify-center rounded-full bg-card text-primary"><Navigation className="size-5" /></div><h2 className="mt-4 text-xl font-semibold">A little closer</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Some calls need transport help today. A safe ride can make all the difference.</p><Link to="/tracking" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-primary">Open rescue map <ArrowRight className="size-4" /></Link></section>
           <section className="rounded-lg border border-paw-line bg-card p-5"><p className="text-xs font-bold uppercase tracking-normal text-primary">This month</p><p className="mt-2 font-display text-4xl font-semibold">{myRequests.length} <span className="font-sans text-sm font-semibold text-muted-foreground">rescues joined</span></p><div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(myRequests.length * 20, 100)}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">Every rescue makes the neighborhood safer.</p></section>
         </aside>
