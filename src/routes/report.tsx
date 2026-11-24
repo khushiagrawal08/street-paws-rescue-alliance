@@ -270,7 +270,7 @@ function ReportPage() {
                     </div>
                   </div>
                 ) : (
-                  <span className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />Choose a JPEG, PNG, or WebP<input ref={fileInputRef} type="file" accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp" className="sr-only" onChange={handlePhotoChange} /></span>
+                  <label className="flex min-h-20 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-paw-line bg-background px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"><UploadCloud className="size-5" />Choose a JPEG, PNG, or WebP<input ref={fileInputRef} type="file" accept=".jpg,.jpeg,image/jpeg,.png,image/png,.webp,image/webp" className="sr-only" onChange={handlePhotoChange} /></label>
                 )}
               </div>
               {photoError && <p className="text-xs font-medium text-destructive">{photoError}</p>}
