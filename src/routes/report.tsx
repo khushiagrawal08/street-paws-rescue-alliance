@@ -182,7 +182,10 @@ function ReportPage() {
         .select("id, location")
         .single();
 
-      if (insertError) throw new Error("Could not submit your report. Please try again.");
+      if (insertError) {
+        console.error("rescue_requests insert failed", insertError);
+        throw new Error(`Could not submit your report [${insertError.code}]: ${insertError.message}`);
+      }
 
       const { error: phoneError } = await supabase
         .from("profiles")
