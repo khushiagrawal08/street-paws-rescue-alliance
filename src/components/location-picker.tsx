@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { CheckCircle2, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
+
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+
+export type PickedLocation = {
+  lat: number;
+  lng: number;
+  address: string | null;
+};
+
+const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946];
+
+const markerIcon = L.divIcon({
+  className: "pawsos-marker",
+  html: `<span style="display:block;width:18px;height:18px;border-radius:50%;background:#ea580c;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.35);"></span>`,
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
+
+type NominatimResult = {
+  display_name: string;
+  lat: string;
+  lon: string;
+};
+
+async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+      { headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { display_name?: string };
+    return data.display_name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function LocationPicker({
+  value,
+  onChange,
+}: {
+  value: PickedLocation | null;
+  onChange: (next: PickedLocation | null) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [messageTone, setMessageTone] = useState<"error" | "info">("error");
+
+  const showMessage = useCallback((text: string, tone: "error" | "info" = "error") => {
+    setMessage(text);
+    setMessageTone(tone);
+  }, []);
+
+  const applyLocation = useCallback(
+    async (lat: number, lng: number, { skipGeocode = false, address = null as string | null } = {}) => {
+      onChange({ lat, lng, address });
+      if (skipGeocode) return;
+      setResolving(true);
+      const resolved = await reverseGeocode(lat, lng);
+      setResolving(false);
+      onChange({ lat, lng, address: resolved });
+    },
+    [onChange],
+  );
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: DEFAULT_CENTER,
+      zoom: 13,
+      scrollWheelZoom: false,
+    });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      void applyLocation(e.latlng.lat, e.latlng.lng);
+    });
+
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !value) return;
+    if (markerRef.current) {
+      markerRef.current.setLatLng([value.lat, value.lng]);
+    } else {
+      const marker = L.marker([value.lat, value.lng], {
+        icon: markerIcon,
+        draggable: true,
+      }).addTo(map);
+      marker.on("dragend", () => {
+        const pos = marker.getLatLng();
+        void applyLocation(pos.lat, pos.lng);
+      });
+      markerRef.current = marker;
+    }
+    map.panTo([value.lat, value.lng]);
+  }, [value, applyLocation]);
+
+  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = searchQuery.trim();
+    if (!query) return;
+    setSearching(true);
+    showMessage(null);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!res.ok) {
+        showMessage("The search service is unavailable. Please click the map instead.");
+        return;
+      }
+      const results = (await res.json()) as NominatimResult[];
+      if (results.length === 0) {
+        showMessage(`No place found for "${query}". Try a nearby street or landmark.`);
+        return;
+      }
+      const hit = results[0]!;
+      onChange({ lat: parseFloat(hit.lat), lng: parseFloat(hit.lon), address: hit.display_name });
+      mapRef.current?.panTo([parseFloat(hit.lat), parseFloat(hit.lon)]);
+      mapRef.current?.setZoom(16);
+      showMessage(`Found: ${hit.display_name}`, "info");
+    } catch {
+      showMessage("Search failed. Please check your connection and try again.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function handleUseMyLocation() {
+    showMessage(null);
+    if (!navigator.geolocation) {
+      showMessage("Location is not available on this device. Click the map to pick a spot.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude } = position.coords;
+        setLocating(false);
+        void applyLocation(latitude, longitude);
+        mapRef.current?.setView([latitude, longitude], 16);
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          showMessage("Location permission was denied. Click the map to pick the spot instead.");
+        } else if (err.code === err.POSITION_UNAVAILABLE) {
+          showMessage("Your location could not be determined. Click the map to pick the spot.");
+        } else {
+          showMessage("Could not get your location. Try again or click the map.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <form onSubmit={handleSearch} className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search for a place, street, or area"
+            className="pl-9"
+            aria-label="Search for a location"
+          />
+        </div>
+        <Button type="submit" variant="outline" size="sm" className="border-paw-line" disabled={searching}>
+          {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+          Search
+        </Button>
+      </form>
+
+      <div className="relative h-[280px] overflow-hidden rounded-lg border border-paw-line sm:h-[320px]">
+        <div ref={containerRef} style={{ width: "100%", height: "100%", zIndex: 0 }} />
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <Button type="button" variant="outline" size="sm" className="border-paw-line" onClick={handleUseMyLocation} disabled={locating}>
+          <span className="flex items-center gap-1.5">
+            {locating ? <><Loader2 className="size-4 animate-spin" />Locating...</> : <><LocateFixed className="size-4" />Use my current location</>}
+          </span>
+        </Button>
+        {resolving && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Finding address...</span>}
+        {value && !resolving && value.address && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+            <CheckCircle2 className="size-3.5" />
+            {value.address}
+          </span>
+        )}
+        {value && !resolving && !value.address && (
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+            <MapPin className="size-3.5" />
+            {value.lat.toFixed(5)}°, {value.lng.toFixed(5)}°
+          </span>
+        )}
+      </div>
+
+      {value && <p className="text-xs leading-5 text-muted-foreground">Drag the marker to fine-tune, or click the map to re-select. This address is saved with your report.</p>}
+      {message && (
+        <p className={`text-xs font-medium ${messageTone === "error" ? "text-destructive" : "text-muted-foreground"}`} role={messageTone === "error" ? "alert" : undefined}>
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
