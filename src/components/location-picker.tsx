@@ -45,6 +45,22 @@ async function reverseGeocode(lat: number, lng: number): Promise<GeocodeResult> 
 
   try {
     const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`,
+      { headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) {
+      errors.push(`Nominatim HTTP ${res.status}`);
+    } else {
+      const data = (await res.json()) as { display_name?: string };
+      if (data.display_name) return { address: data.display_name, error: null };
+      errors.push("Nominatim returned no address");
+    }
+  } catch {
+    errors.push("Nominatim request failed");
+  }
+
+  try {
+    const res = await fetch(
       `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lng},${lat}&f=json&outSR=4326`,
       { headers: { Accept: "application/json" } },
     );
@@ -58,22 +74,6 @@ async function reverseGeocode(lat: number, lng: number): Promise<GeocodeResult> 
     }
   } catch {
     errors.push("ArcGIS request failed");
-  }
-
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`,
-      { headers: { Accept: "application/json" } },
-    );
-    if (!res.ok) {
-      errors.push(`Nominatim HTTP ${res.status}`);
-    } else {
-      const data = (await res.json()) as { display_name?: string };
-      if (data.display_name) return { address: data.display_name, error: null };
-      errors.push("Nominatim returned no address");
-    }
-  } catch {
-    errors.push("Nominatim request failed");
   }
 
   return {
@@ -131,10 +131,10 @@ export function LocationPicker({
       scrollWheelZoom: false,
     });
 
-    const tiles = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
-      subdomains: ["a", "b", "c", "d"],
+      subdomains: ["a", "b", "c"],
       crossOrigin: true,
     });
 
