@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { CheckCircle2, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
 
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export type PickedLocation = {
   lat: number;
@@ -82,6 +83,39 @@ async function reverseGeocode(lat: number, lng: number): Promise<GeocodeResult> 
   };
 }
 
+function MapClickHandler({ onSelect }: { onSelect: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click: (event) => onSelect(event.latlng.lat, event.latlng.lng),
+  });
+  return null;
+}
+
+function MapViewport({ value, zoom }: { value: PickedLocation | null; zoom: number | null }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!value) return;
+    map.setView([value.lat, value.lng], zoom ?? map.getZoom());
+  }, [map, value, zoom]);
+
+  return null;
+}
+
+function MapSizeSync() {
+  const map = useMap();
+
+  useEffect(() => {
+    const container = map.getContainer();
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    resizeObserver.observe(container);
+    requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+
+    return () => resizeObserver.disconnect();
+  }, [map]);
+
+  return null;
+}
+
 export function LocationPicker({
   value,
   onChange,
@@ -89,9 +123,6 @@ export function LocationPicker({
   value: PickedLocation | null;
   onChange: (next: PickedLocation | null) => void;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
   const requestSeq = useRef(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -101,6 +132,7 @@ export function LocationPicker({
   const [messageTone, setMessageTone] = useState<"error" | "info">("error");
   const [results, setResults] = useState<NominatimResult[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [focusZoom, setFocusZoom] = useState<number | null>(null);
 
   const showMessage = useCallback((text: string | null, tone: "error" | "info" = "error") => {
     setMessage(text);
@@ -108,79 +140,19 @@ export function LocationPicker({
   }, []);
 
   const applyLocation = useCallback(
-    async (lat: number, lng: number, { skipGeocode = false, address = null as string | null } = {}) => {
-      const seq = ++requestSeq.current;
+    async (lat: number, lng: number, { address = null as string | null } = {}) => {
+      requestSeq.current += 1;
+      const sequence = requestSeq.current;
       onChange({ lat, lng, address });
-      if (skipGeocode) return;
       setResolving(true);
       const resolved = await reverseGeocode(lat, lng);
-      if (seq !== requestSeq.current) return;
+      if (sequence !== requestSeq.current) return;
       setResolving(false);
       onChange({ lat, lng, address: resolved.address });
       if (resolved.error) showMessage(resolved.error);
     },
-    [onChange],
+    [onChange, requestSeq, showMessage],
   );
-
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-
-    const map = L.map(containerRef.current, {
-      center: DEFAULT_CENTER,
-      zoom: 13,
-      scrollWheelZoom: false,
-    });
-
-    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-      subdomains: ["a", "b", "c"],
-      crossOrigin: true,
-    });
-
-    tiles.on("tileerror", () => {
-      setMessage("Map tiles could not be loaded. Please check your connection and try again.");
-      setMessageTone("error");
-    });
-    tiles.addTo(map);
-
-    map.on("click", (e: L.LeafletMouseEvent) => {
-      setShowResults(false);
-      void applyLocation(e.latlng.lat, e.latlng.lng);
-    });
-
-    mapRef.current = map;
-    const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
-    resizeObserver.observe(containerRef.current);
-    requestAnimationFrame(() => map.invalidateSize({ pan: false }));
-
-    return () => {
-      resizeObserver.disconnect();
-      map.remove();
-      mapRef.current = null;
-      markerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !value) return;
-    if (markerRef.current) {
-      markerRef.current.setLatLng([value.lat, value.lng]);
-    } else {
-      const marker = L.marker([value.lat, value.lng], {
-        icon: markerIcon,
-        draggable: true,
-      }).addTo(map);
-      marker.on("dragend", () => {
-        const pos = marker.getLatLng();
-        void applyLocation(pos.lat, pos.lng);
-      });
-      markerRef.current = marker;
-    }
-    map.panTo([value.lat, value.lng]);
-  }, [value, applyLocation]);
 
   async function handleSearch() {
     const query = searchQuery.trim();
@@ -222,10 +194,21 @@ export function LocationPicker({
     const lat = parseFloat(result.lat);
     const lng = parseFloat(result.lon);
     setShowResults(false);
+    setFocusZoom(16);
     onChange({ lat, lng, address: result.display_name });
-    mapRef.current?.panTo([lat, lng]);
-    mapRef.current?.setZoom(16);
     showMessage(`Found: ${result.display_name}`, "info");
+  }
+
+  function handleMapSelect(lat: number, lng: number) {
+    setShowResults(false);
+    setFocusZoom(null);
+    void applyLocation(lat, lng);
+  }
+
+  function handleMarkerDrag(event: L.DragEndEvent) {
+    const position = event.target.getLatLng();
+    setFocusZoom(null);
+    void applyLocation(position.lat, position.lng);
   }
 
   function handleUseMyLocation() {
@@ -239,8 +222,8 @@ export function LocationPicker({
       (position) => {
         const { latitude, longitude } = position.coords;
         setLocating(false);
+        setFocusZoom(16);
         void applyLocation(latitude, longitude);
-        mapRef.current?.setView([latitude, longitude], 16);
       },
       (err) => {
         setLocating(false);
@@ -293,7 +276,24 @@ export function LocationPicker({
       )}
 
       <div className="relative h-[280px] overflow-hidden rounded-lg border border-paw-line sm:h-[320px]">
-        <div ref={containerRef} style={{ width: "100%", height: "100%", zIndex: 0 }} />
+        <MapContainer center={DEFAULT_CENTER} zoom={13} scrollWheelZoom={false} className="h-full w-full" style={{ zIndex: 0 }}>
+          <TileLayer
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            maxZoom={19}
+            subdomains={["a", "b", "c"]}
+            eventHandlers={{
+              tileerror: () => {
+                setMessage("Map tiles could not be loaded. Please check your connection and try again.");
+                setMessageTone("error");
+              },
+            }}
+          />
+          <MapClickHandler onSelect={handleMapSelect} />
+          <MapViewport value={value} zoom={focusZoom} />
+          <MapSizeSync />
+          {value && <Marker position={[value.lat, value.lng]} icon={markerIcon} draggable eventHandlers={{ dragend: handleMarkerDrag }} />}
+        </MapContainer>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
