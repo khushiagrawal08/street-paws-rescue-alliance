@@ -219,11 +219,12 @@ export function LocationPicker({
           </span>
         )}
         {value && !resolving && !value.address && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-            <MapPin className="size-3.5" />
-            {value.lat.toFixed(5)}°, {value.lng.toFixed(5)}°
-          </span>
-        )}
+  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+    <MapPin className="size-3.5" />
+    Location pin selected (address unavailable)
+  </span>
+)}
+        
       </div>
 
       {value && <p className="text-xs leading-5 text-muted-foreground">Drag the marker to fine-tune, or click the map to re-select. This address is saved with your report.</p>}
