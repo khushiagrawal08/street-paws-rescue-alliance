@@ -22,6 +22,7 @@ const markerIcon = L.divIcon({
 });
 
 type NominatimResult = {
+  place_id: number;
   display_name: string;
   lat: string;
   lon: string;
@@ -51,12 +52,15 @@ export function LocationPicker({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const requestSeq = useRef(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
   const [resolving, setResolving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [messageTone, setMessageTone] = useState<"error" | "info">("error");
+  const [results, setResults] = useState<NominatimResult[]>([]);
+  const [showResults, setShowResults] = useState(false);
 
   const showMessage = useCallback((text: string, tone: "error" | "info" = "error") => {
     setMessage(text);
@@ -65,10 +69,12 @@ export function LocationPicker({
 
   const applyLocation = useCallback(
     async (lat: number, lng: number, { skipGeocode = false, address = null as string | null } = {}) => {
+      const seq = ++requestSeq.current;
       onChange({ lat, lng, address });
       if (skipGeocode) return;
       setResolving(true);
       const resolved = await reverseGeocode(lat, lng);
+      if (seq !== requestSeq.current) return;
       setResolving(false);
       onChange({ lat, lng, address: resolved });
     },
@@ -84,12 +90,13 @@ export function LocationPicker({
       scrollWheelZoom: false,
     });
 
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  maxZoom: 19,
-}).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+    }).addTo(map);
 
     map.on("click", (e: L.LeafletMouseEvent) => {
+      setShowResults(false);
       void applyLocation(e.latlng.lat, e.latlng.lng);
     });
 
@@ -130,28 +137,36 @@ export function LocationPicker({
     showMessage(null);
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(query)}`,
         { headers: { Accept: "application/json" } },
       );
       if (!res.ok) {
         showMessage("The search service is unavailable. Please click the map instead.");
         return;
       }
-      const results = (await res.json()) as NominatimResult[];
-      if (results.length === 0) {
+      const found = (await res.json()) as NominatimResult[];
+      if (found.length === 0) {
+        setResults([]);
         showMessage(`No place found for "${query}". Try a nearby street or landmark.`);
         return;
       }
-      const hit = results[0]!;
-      onChange({ lat: parseFloat(hit.lat), lng: parseFloat(hit.lon), address: hit.display_name });
-      mapRef.current?.panTo([parseFloat(hit.lat), parseFloat(hit.lon)]);
-      mapRef.current?.setZoom(16);
-      showMessage(`Found: ${hit.display_name}`, "info");
+      setResults(found);
+      setShowResults(true);
     } catch {
       showMessage("Search failed. Please check your connection and try again.");
     } finally {
       setSearching(false);
     }
+  }
+
+  function handleSelectResult(result: NominatimResult) {
+    const lat = parseFloat(result.lat);
+    const lng = parseFloat(result.lon);
+    setShowResults(false);
+    onChange({ lat, lng, address: result.display_name });
+    mapRef.current?.panTo([lat, lng]);
+    mapRef.current?.setZoom(16);
+    showMessage(`Found: ${result.display_name}`, "info");
   }
 
   function handleUseMyLocation() {
@@ -201,6 +216,22 @@ export function LocationPicker({
         </Button>
       </form>
 
+      {showResults && results.length > 0 && (
+        <ul className="max-h-40 overflow-y-auto rounded-md border border-paw-line bg-card text-sm shadow-sm" role="listbox">
+          {results.map((result) => (
+            <li key={result.place_id}>
+              <button
+                type="button"
+                onClick={() => handleSelectResult(result)}
+                className="w-full px-3 py-2 text-left text-xs leading-5 hover:bg-paw-cream/60"
+              >
+                {result.display_name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="relative h-[280px] overflow-hidden rounded-lg border border-paw-line sm:h-[320px]">
         <div ref={containerRef} style={{ width: "100%", height: "100%", zIndex: 0 }} />
       </div>
@@ -219,12 +250,11 @@ export function LocationPicker({
           </span>
         )}
         {value && !resolving && !value.address && (
-  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-    <MapPin className="size-3.5" />
-    Location pin selected (address unavailable)
-  </span>
-)}
-        
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+            <MapPin className="size-3.5" />
+            Location pin selected (address unavailable)
+          </span>
+        )}
       </div>
 
       {value && <p className="text-xs leading-5 text-muted-foreground">Drag the marker to fine-tune, or click the map to re-select. This address is saved with your report.</p>}
