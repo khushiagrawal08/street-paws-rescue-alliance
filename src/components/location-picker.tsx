@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { CheckCircle2, Loader2, LocateFixed, MapPin, Search } from "lucide-react";
@@ -90,10 +90,18 @@ export function LocationPicker({
       scrollWheelZoom: false,
     });
 
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const tiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
-    }).addTo(map);
+      subdomains: ["a", "b", "c"],
+      crossOrigin: true,
+    });
+
+    tiles.on("tileerror", () => {
+      setMessage("Map tiles could not be loaded. Please check your connection and try again.");
+      setMessageTone("error");
+    });
+    tiles.addTo(map);
 
     map.on("click", (e: L.LeafletMouseEvent) => {
       setShowResults(false);
@@ -101,8 +109,12 @@ export function LocationPicker({
     });
 
     mapRef.current = map;
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    resizeObserver.observe(containerRef.current);
+    requestAnimationFrame(() => map.invalidateSize({ pan: false }));
 
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       markerRef.current = null;
@@ -129,8 +141,7 @@ export function LocationPicker({
     map.panTo([value.lat, value.lng]);
   }, [value, applyLocation]);
 
-  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSearch() {
     const query = searchQuery.trim();
     if (!query) return;
     setSearching(true);
@@ -156,6 +167,13 @@ export function LocationPicker({
       showMessage("Search failed. Please check your connection and try again.");
     } finally {
       setSearching(false);
+    }
+  }
+
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void handleSearch();
     }
   }
 
@@ -199,22 +217,23 @@ export function LocationPicker({
 
   return (
     <div className="space-y-3">
-      <form onSubmit={handleSearch} className="flex gap-2">
+      <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
             placeholder="Search for a place, street, or area"
             className="pl-9"
             aria-label="Search for a location"
           />
         </div>
-        <Button type="submit" variant="outline" size="sm" className="border-paw-line" disabled={searching}>
+        <Button type="button" variant="outline" size="sm" className="border-paw-line" disabled={searching} onClick={() => void handleSearch()}>
           {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
           Search
         </Button>
-      </form>
+      </div>
 
       {showResults && results.length > 0 && (
         <ul className="max-h-40 overflow-y-auto rounded-md border border-paw-line bg-card text-sm shadow-sm" role="listbox">
