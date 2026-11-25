@@ -75,6 +75,7 @@ function ReportPage() {
   const [picked, setPicked] = useState<PickedLocation | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const photoRef = useRef<PhotoState | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     photoRef.current = photo;
@@ -114,6 +115,8 @@ function ReportPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
     setLoading(true);
 
@@ -140,7 +143,7 @@ function ReportPage() {
         const fileExt = ACCEPTED_EXTENSIONS.includes(detectedExt)
           ? detectedExt
           : MIME_TO_EXTENSION[photoFile.type] ?? "jpg";
-        const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+        const fileName = `${user.id}/${crypto.randomUUID()}.${fileExt}`;
         const contentType = photoFile.type === "image/jpg" ? "image/jpeg" : (photoFile.type || "image/jpeg");
         const { error: uploadError } = await supabase.storage
           .from("report-photos")
@@ -151,11 +154,13 @@ function ReportPage() {
           });
 
         if (uploadError) {
-            throw new Error(
-              uploadError.message.includes("mime") || uploadError.message.includes("size")
-                ? "That photo could not be uploaded. Please use a JPEG, PNG, or WebP image under 5 MB."
-                : "Photo upload failed. Please try again.",
-            );
+          console.error("report photo upload failed", uploadError, {
+            bucket: "report-photos",
+            path: fileName,
+            contentType,
+            size: photoFile.size,
+          });
+          throw new Error(`Photo upload failed: ${uploadError.message}`);
         }
 
         const { data: publicUrlData } = supabase.storage
@@ -206,6 +211,7 @@ function ReportPage() {
         setError(message);
       }
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
