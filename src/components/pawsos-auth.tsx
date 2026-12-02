@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Eye, EyeOff, HeartHandshake, MailCheck, MailWarning, PawPrint, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, HeartHandshake, MailCheck, MailWarning, PawPrint, UserRound } from "lucide-react";
 
 import { Brand, PublicFooter, PublicHeader } from "@/components/pawsos";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,11 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import rescueHero from "@/assets/pawsos-rescue-hero.jpg";
 
-type Role = "resident" | "volunteer" | "admin";
+type Role = "resident" | "volunteer";
 
 const roleToDashboard: Record<Role, string> = {
   resident: "/dashboard",
   volunteer: "/volunteer",
-  admin: "/admin",
 };
 
 type SignupOutcome = "session" | "pending" | "error";
@@ -172,18 +171,16 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
         }
       }
 
-      const userRole: Role | null =
+      const userRole: Role | "admin" | null =
         userRoles.includes("admin") ? "admin"
         : userRoles.includes("volunteer") ? "volunteer"
         : userRoles.includes("reporter") ? "resident"
         : null;
 
       const destination =
-        userRole === "admin"
-          ? "/admin"
-          : userRole === "volunteer"
-            ? "/volunteer"
-            : "/dashboard";
+        userRole === "admin" ? "/admin"
+        : userRole === "volunteer" ? "/volunteer"
+        : "/dashboard";
 
       navigate({ to: destination });
     }
@@ -274,11 +271,10 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
           <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Back to home</Link>
           <div className="mb-7"><p className="text-xs font-bold uppercase tracking-normal text-primary">PawSOS community</p><h1 className="mt-2 text-4xl font-semibold">{isSignup ? "Be part of the good." : "Welcome back."}</h1><p className="mt-3 text-sm leading-6 text-muted-foreground">{isSignup ? "A safer street begins with people who care." : "Pick up where your neighborhood needs you."}</p></div>
           {isSignup && (
-            <div className="mb-6 grid grid-cols-3 gap-2 rounded-lg bg-muted p-1.5" aria-label="Choose account type">
+            <div className="mb-6 grid grid-cols-2 gap-2 rounded-lg bg-muted p-1.5" aria-label="Choose account type">
               {([
                 { value: "resident", title: "Neighbor", icon: UserRound },
                 { value: "volunteer", title: "Volunteer", icon: HeartHandshake },
-                { value: "admin", title: "Coordinator", icon: ShieldCheck },
               ] as const).map((item) => <Button key={item.value} type="button" variant={role === item.value ? "secondary" : "ghost"} onClick={() => setRole(item.value)} className={`h-auto flex-col gap-1.5 rounded-md px-2 py-3 text-xs ${role === item.value ? "bg-card text-primary shadow-sm hover:bg-card" : "text-muted-foreground"}`}><item.icon className="size-4" />{item.title}</Button>)}
             </div>
           )}

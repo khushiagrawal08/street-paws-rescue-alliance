@@ -20,4 +20,7 @@ export const Route = createFileRoute("/signup")({
   component: SignupPage,
 });
 
-function SignupPage() { return <AuthPage mode="signup" />; }
+function SignupPage() {
+  const { intent } = Route.useSearch();
+  return <AuthPage mode="signup" initialRole={intent === "volunteer" ? "volunteer" : undefined} />;
+}
