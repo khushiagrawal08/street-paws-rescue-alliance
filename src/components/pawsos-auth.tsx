@@ -10,15 +10,18 @@ import rescueHero from "@/assets/pawsos-rescue-hero.jpg";
 
 type Role = "resident" | "volunteer";
 
-const roleToDashboard: Record<Role, string> = {
-  resident: "/dashboard",
-  volunteer: "/volunteer",
-};
-
 type SignupOutcome = "session" | "pending" | "error";
 
 export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; initialRole?: "volunteer" }) {
   const [role, setRole] = useState<Role>(initialRole === "volunteer" ? "volunteer" : "resident");
+
+  // The URL intent is authoritative: if the signup page is already mounted
+  // (header/footer links open it without a param) and the user then clicks
+  // "Join as a volunteer", initialRole arrives after mount and must override
+  // the default "resident" state or the form submits the wrong role.
+  useEffect(() => {
+    setRole(initialRole === "volunteer" ? "volunteer" : "resident");
+  }, [initialRole]);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -82,11 +85,20 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
 
     if (isSignup) {
       const fullName = String(formData.get("name") ?? "");
+      // Read from the picker state at submit time; the effect above keeps it
+      // in sync with the URL intent, and the user can still override manually.
+      const metadataRole = role === "volunteer" ? "volunteer" : "reporter";
+      if (import.meta.env.DEV) {
+        console.log("[signup] selected role:", metadataRole, {
+          urlIntent: initialRole,
+          pickerState: role,
+        });
+      }
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          data: { full_name: fullName, initial_role: role === "volunteer" ? "volunteer" : "reporter" },
+          data: { full_name: fullName, initial_role: metadataRole },
         },
       });
 
@@ -101,7 +113,7 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
       // initial_role metadata at account creation — no RPC needed here.
       if (data.session) {
         setSignupOutcome("session");
-        navigate({ to: roleToDashboard[role] });
+        navigate({ to: metadataRole === "volunteer" ? "/volunteer" : "/dashboard" });
         return;
       }
 
