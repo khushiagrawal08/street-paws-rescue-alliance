@@ -97,12 +97,9 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
         return;
       }
 
-      const userId = data.user?.id;
-
+      // The database trigger on auth.users assigns the role from the
+      // initial_role metadata at account creation — no RPC needed here.
       if (data.session) {
-        if (userId && role === "volunteer") {
-          await supabase.rpc("set_my_initial_role", { _role: "volunteer" });
-        }
         setSignupOutcome("session");
         navigate({ to: roleToDashboard[role] });
         return;
@@ -158,18 +155,6 @@ export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; init
       }
 
       const userRoles = (roleRows ?? []).map((r) => r.role as string);
-
-      // First login after email-confirmed signup: apply the role the user
-      // chose at signup. Only volunteer is honored here — admin can never be
-      // self-assigned, and set_my_initial_role itself refuses once any other
-      // role exists, so this is one-shot for brand-new accounts.
-      if (userRoles.length === 1 && userRoles[0] === "reporter") {
-        const initialRoleMeta = (data.user.user_metadata as { initial_role?: string } | null)?.initial_role;
-        if (initialRoleMeta === "volunteer") {
-          const { error: roleRpcError } = await supabase.rpc("set_my_initial_role", { _role: "volunteer" });
-          if (!roleRpcError) userRoles.push("volunteer");
-        }
-      }
 
       const userRole: Role | "admin" | null =
         userRoles.includes("admin") ? "admin"
