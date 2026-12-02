@@ -190,7 +190,7 @@ function HomePage() {
                 <Link to="/report">Report an animal <ArrowRight /></Link>
               </Button>
               <Button asChild variant="outline" size="lg" className="h-12 border-paw-line bg-card px-6">
-                <Link to="/signup"><HeartHandshake /> Join as a volunteer</Link>
+                <Link to="/signup" search={{ intent: "volunteer" }}><HeartHandshake /> Join as a volunteer</Link>
               </Button>
             </div>
             <div className="mt-10 flex items-center gap-4 border-t border-paw-line pt-6">

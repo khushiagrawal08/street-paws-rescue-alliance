@@ -18,8 +18,8 @@ const roleToDashboard: Record<Role, string> = {
 
 type SignupOutcome = "session" | "pending" | "error";
 
-export function AuthPage({ mode }: { mode: "login" | "signup" }) {
-  const [role, setRole] = useState<Role>("resident");
+export function AuthPage({ mode, initialRole }: { mode: "login" | "signup"; initialRole?: "volunteer" }) {
+  const [role, setRole] = useState<Role>(initialRole === "volunteer" ? "volunteer" : "resident");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -86,7 +86,9 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: fullName } },
+        options: {
+          data: { full_name: fullName, initial_role: role === "volunteer" ? "volunteer" : "reporter" },
+        },
       });
 
       if (signUpError) {
@@ -99,24 +101,17 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       const userId = data.user?.id;
 
       if (data.session) {
-        if (userId && role !== "resident") {
-          await supabase.rpc("set_my_initial_role", { _role: role });
-        }
-        if (userId && role === "resident") {
-          await supabase.rpc("set_my_initial_role", { _role: "reporter" });
+        if (userId && role === "volunteer") {
+          await supabase.rpc("set_my_initial_role", { _role: "volunteer" });
         }
         setSignupOutcome("session");
         navigate({ to: roleToDashboard[role] });
         return;
       }
 
-      if (userId) {
-        if (role !== "resident") {
-          await supabase.rpc("set_my_initial_role", { _role: role });
-        } else {
-          await supabase.rpc("set_my_initial_role", { _role: "reporter" });
-        }
-      }
+      // No session: email confirmation is required. The role cannot be
+      // assigned while unauthenticated; the volunteer intent was stored in
+      // user metadata and is applied on first login below.
 
       setPendingEmail(email);
       setSignupOutcome("pending");
@@ -164,6 +159,19 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       }
 
       const userRoles = (roleRows ?? []).map((r) => r.role as string);
+
+      // First login after email-confirmed signup: apply the role the user
+      // chose at signup. Only volunteer is honored here — admin can never be
+      // self-assigned, and set_my_initial_role itself refuses once any other
+      // role exists, so this is one-shot for brand-new accounts.
+      if (userRoles.length === 1 && userRoles[0] === "reporter") {
+        const initialRoleMeta = (data.user.user_metadata as { initial_role?: string } | null)?.initial_role;
+        if (initialRoleMeta === "volunteer") {
+          const { error: roleRpcError } = await supabase.rpc("set_my_initial_role", { _role: "volunteer" });
+          if (!roleRpcError) userRoles.push("volunteer");
+        }
+      }
+
       const userRole: Role | null =
         userRoles.includes("admin") ? "admin"
         : userRoles.includes("volunteer") ? "volunteer"

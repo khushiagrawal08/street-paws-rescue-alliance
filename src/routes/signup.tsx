@@ -2,7 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AuthPage } from "@/components/pawsos-auth";
 import { redirectIfAuthenticated } from "@/lib/auth-guard";
 
+type SignupSearch = { intent?: "volunteer" };
+
 export const Route = createFileRoute("/signup")({
+  validateSearch: (search: Record<string, unknown>): SignupSearch => ({
+    intent: search.intent === "volunteer" ? "volunteer" : undefined,
+  }),
   beforeLoad: redirectIfAuthenticated(),
   head: () => ({ meta: [
     { title: "Join PawSOS | Street Animal Rescue Network" },
